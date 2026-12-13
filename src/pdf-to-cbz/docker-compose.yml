@@ -1,0 +1,139 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # PDF to CBZ Converter 2.5.0 is a
+    # self-hosted web converter between PDF
+    # and CBZ comic archives (PDF to CBZ and
+    # CBZ to PDF, single file and batch, with
+    # DPI analysis and ComicInfo metadata).
+    # Open http://<NAS>:19061 after install.
+    # Packaged unmodified from the upstream
+    # author's image r45635/pdf-to-cbz:2.5.0
+    # (version-pinned for amd64 and arm64,
+    # verified from the Docker Hub API), not
+    # latest. Licence: MIT (upstream LICENSE
+    # bundled verbatim as
+    # upstream-LICENSE.txt). PDF to CBZ
+    # Converter is a project of its upstream
+    # author and the name is not used to
+    # endorse this package. Only convert
+    # files you own or have the right to
+    # convert.
+    image: r45635/pdf-to-cbz:2.5.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # No volume is mounted on purpose: the
+    # app is stateless, has no accounts or
+    # settings to persist, and batch jobs
+    # live only in the container's own
+    # /tmp/pdf-to-cbz-jobs (owned by the
+    # unprivileged user in the image).
+    # Batch results expire and are deleted
+    # automatically (60 minutes by default,
+    # at most 120 minutes in this package),
+    # and restarting or removing the
+    # container deletes any remaining jobs,
+    # so download converted files promptly
+    # and keep your originals. Nothing is
+    # written to the NAS app data folder.
+    # Web UI on port 19061 (3000 inside the
+    # container, the only published port).
+    # WARNING: the app has no login or
+    # authentication at all and the page is
+    # plain HTTP, so anyone who can reach
+    # this port can upload and convert
+    # files, list batch jobs, download
+    # other people's batch results, and
+    # delete all batch jobs through the
+    # built-in admin endpoint. Keep port
+    # 19061 on a trusted LAN only, never
+    # expose it directly to the internet or
+    # through port forwarding, and reach it
+    # from outside only through a VPN (or an
+    # authenticating HTTPS reverse proxy).
+    ports:
+      - "19061:3000"
+    # No secret is written in this file and
+    # none is needed. Batch limits are set
+    # conservatively for a NAS (upstream
+    # defaults are 50 files of 500 MB kept
+    # for up to 24 hours): at most 10 files
+    # of 100 MB per batch, results kept 60
+    # minutes by default and never more
+    # than 120 minutes, so temporary disk
+    # use in the container stays bounded
+    # (roughly the uploads plus their
+    # converted results). Batch files are
+    # converted one after another, but
+    # there is no global limit on how many
+    # conversions run at once, and single
+    # conversions are processed in memory,
+    # so very large files or many
+    # simultaneous users can still load the
+    # NAS CPU and RAM. Next.js telemetry is
+    # disabled (the image already sets
+    # NEXT_TELEMETRY_DISABLED=1; repeated
+    # here so it stays off). The server
+    # makes no outgoing requests of its
+    # own: no telemetry, no update check,
+    # no external conversion API, and no
+    # fetching of user-supplied URLs; fonts
+    # are bundled in the image. The only
+    # network traffic is the browser you
+    # connect to port 19061 yourself and
+    # links you choose to open from the
+    # page. It works offline on your LAN.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - NEXT_TELEMETRY_DISABLED=1
+      - BATCH_MAX_FILES=10
+      - BATCH_MAX_FILE_SIZE_MB=100
+      - BATCH_DEFAULT_EXPIRE_MINUTES=60
+      - BATCH_MAX_EXPIRE_MINUTES=120
+      - no_proxy=127.0.0.1,localhost
+    # Runs as the unprivileged user
+    # 1001:1001 from the first process, the
+    # same user the upstream image declares
+    # (USER nextjs, uid 1001, gid 1001);
+    # there is no root phase. Its only
+    # writes are batch jobs under
+    # /tmp/pdf-to-cbz-jobs, which the image
+    # already owns by that user; the
+    # program files are world-readable. No
+    # privileged mode, host networking or
+    # devices are used.
+    user: "1001:1001"
+    # Real probe: the app's own /api/health
+    # endpoint checks the sharp, pdfjs and
+    # node-canvas rendering stack and needs
+    # no credential. It only talks to
+    # 127.0.0.1 inside the container, using
+    # the Node.js runtime bundled in the
+    # image (the image ships no healthcheck
+    # of its own).
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    # Third-party API disclosure: this
+    # package sends no telemetry (Next.js
+    # telemetry disabled), makes no update
+    # check, uses no external conversion
+    # API and fetches no user-supplied
+    # URLs, so the server makes no outgoing
+    # requests of its own and works offline
+    # on your LAN; the only network traffic
+    # is the browser you connect to port
+    # 19061 yourself and links you choose
+    # to open from the page. There is no
+    # authentication: keep the port on a
+    # trusted LAN only and never expose it
+    # directly to the internet.
+
+x-app-meta:
+  web:
+    port: 19061
+    protocol: http
